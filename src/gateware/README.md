@@ -16,6 +16,7 @@ own project directory:
 
 | Profile | Board | FPGA | Clock |
 | --- | --- | --- | --- |
+| `via` | Via implant (scIR) | LIFCL-17-8UWG72C | 40 MHz |
 | `via-devkit` | Via devkit | LIFCL-17-9SG72C | 40 MHz |
 | `nerv512u-devkit` | NeRV512U devkit | LIFCL-33U-9CTG104C | 80 MHz |
 
@@ -38,6 +39,8 @@ time; deploying the second replaces the first.
 ├── test/
 │   ├── conftest.py
 │   └── tb/                          # testbench + cocotb tests, shared
+├── via/
+│   └── peripheral.yaml              # target_profile: via; run generate for the rest
 ├── via-devkit/
 │   ├── peripheral.yaml              # peripherals, IO, message types, sources
 │   ├── src/

@@ -28,13 +28,16 @@ build just one.
 
 Each devkit is a separate build target. Pick one per build:
 
-|                   | `via-devkit`               | `nerv512u-devkit`               |
-| ----------------- | -------------------------- | ------------------------------- |
-| Board             | Via devkit                 | NeRV512U devkit                 |
-| FPGA              | `LIFCL-17-9SG72C`          | `LIFCL-33U-9CTG104C`            |
-| Logic / block RAM | 16,640 LUT / 432 KB        | 33,000 LUT / 1,008 KB           |
-| Peripheral clock  | 40 MHz                     | 80 MHz                          |
-| Gateware project  | `src/gateware/via-devkit/` | `src/gateware/nerv512u-devkit/` |
+|                   | `via`                | `via-devkit`               | `nerv512u-devkit`               |
+| ----------------- | -------------------- | -------------------------- | ------------------------------- |
+| Board             | Via implant (scIR)   | Via devkit                 | NeRV512U devkit                 |
+| FPGA              | `LIFCL-17-8UWG72C`   | `LIFCL-17-9SG72C`          | `LIFCL-33U-9CTG104C`            |
+| Logic / block RAM | 16,640 LUT / 432 KB  | 16,640 LUT / 432 KB        | 33,000 LUT / 1,008 KB           |
+| Peripheral clock  | 40 MHz               | 40 MHz                     | 80 MHz                          |
+| Gateware project  | `src/gateware/via/`  | `src/gateware/via-devkit/` | `src/gateware/nerv512u-devkit/` |
+
+`src/gateware/via/` holds only `peripheral.yaml`; run `generate` on it with an
+SDK that ships the `via` profile to produce its top wrapper and Radiant project.
 
 Both boards use the same peripheral interface, so the RTL in
 `src/gateware/axon_test_source_peripheral.sv` and the tests in
