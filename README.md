@@ -22,7 +22,8 @@ synapsectl -u "your-device-identifier" peripherals deploy both . --profile nerv5
 Lattice Radiant, so you need `LM_LICENSE_FILE` set; the driver half doesn't.
 
 Both halves are optional. Use `driver` or `gateware` in place of `both` to
-build just one.
+build just one. The driver takes its channel limit from the gateware's build
+summary, so build the gateware for that profile before building the driver.
 
 ## Target profiles
 
@@ -33,22 +34,20 @@ Each devkit is a separate build target. Pick one per build:
 | Board             | Via implant (scIR)   | Via devkit                 | NeRV512U devkit                 |
 | FPGA              | `LIFCL-17-8UWG72C`   | `LIFCL-17-9SG72C`          | `LIFCL-33U-9CTG104C`            |
 | Logic / block RAM | 16,640 LUT / 432 KB  | 16,640 LUT / 432 KB        | 33,000 LUT / 1,008 KB           |
-| Peripheral clock  | 40 MHz               | 40 MHz                     | 80 MHz                          |
+| Peripheral clock  | 40 MHz               | 40 MHz                     | 40 MHz                          |
 | Gateware project  | `src/gateware/via/`  | `src/gateware/via-devkit/` | `src/gateware/nerv512u-devkit/` |
 
-`src/gateware/via/` holds only `peripheral.yaml`; run `generate` on it with an
-SDK that ships the `via` profile to produce its top wrapper and Radiant project.
-
-Both boards use the same peripheral interface, so the RTL in
+Every board uses the same peripheral interface, so the RTL in
 `src/gateware/axon_test_source_peripheral.sv` and the tests in
 `src/gateware/test/` are shared. Only the generated files differ, and those
 live in the per-profile directories.
 
-`--profile` is required, because this repo supports two. It picks the gateware
-project to build and tells the driver which board it is compiling for. Those
-have to match: the peripheral counts clock ticks to pace its output, and the
-two boards clock at different rates, so a driver built for the wrong profile
-produces the wrong sample rate.
+`--profile` is required, because this repo supports more than one. It picks
+the gateware project to build and tells the driver which board it is compiling
+for. Those have to match: the driver paces samples in the profile's clock ticks and
+caps channels at the profile's packet size, which differs between boards
+(via-devkit's serdes link carries smaller packets), so a driver built for the
+wrong profile can request frames the gateware drops.
 
 You can set `SYNAPSE_GATEWARE_PROFILE` instead of passing the flag each time.
 
@@ -77,7 +76,7 @@ You can set `SYNAPSE_GATEWARE_PROFILE` instead of passing the flag each time.
 4. Update `name` and `version` in `manifest.json`, and `OUTPUT_NAME` in
    `CMakeLists.txt`.
 5. If you only target one board, delete the other `src/gateware/<profile>/`
-   directory and remove it from `AXON_KNOWN_PROFILES` in `CMakeLists.txt` and
+   directories and remove them from `AXON_KNOWN_PROFILES` in `CMakeLists.txt` and
    from the clock table in `axon_test_source_constants.h`. `--profile` then
    becomes optional.
 

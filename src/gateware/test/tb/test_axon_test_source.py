@@ -32,11 +32,10 @@ from axon_peripheral_sdk.sim.cocotb_runner import cocotb_pytest_runner
 from axon_peripheral_sdk.sim.frames import generate_packet, parse_packet
 
 
-# 80 MHz — nerv512u-devkit's clkmc. via-devkit runs clkmc at 40 MHz, but the
-# peripheral is fully synchronous and every assertion below counts cycles
-# rather than nanoseconds, so this value is cosmetic and the suite is shared
-# unchanged across both target profiles.
-CLK_PERIOD_NS = 12.5
+# 40 MHz — clkmc on every target profile. The peripheral is fully synchronous
+# and every assertion below counts cycles rather than nanoseconds, so this
+# value is cosmetic and the suite is shared unchanged across profiles.
+CLK_PERIOD_NS = 25
 
 # Message-type opcodes — must match axon_test_source_peripheral.sv.
 MSG_CONFIGURE = 0x0052
