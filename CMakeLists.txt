@@ -4,14 +4,14 @@ project(scifi-peripheral-example VERSION 0.1.0)
 option(BUILD_FOR_ARM64 "Build for ARM64 architecture" OFF)
 
 # Which devkit this driver is built for. The peripheral's sample-rate pacing is
-# expressed in gateware clock ticks, and clkmc differs per profile (via-devkit
+# expressed in gateware clock ticks, and clkmc differs per profile (via and via-devkit
 # 40 MHz, nerv512u-devkit 80 MHz), so the driver has to be told which bitstream
 # it will run against. Must name a directory under src/gateware/.
 #
 # `synapsectl peripherals build <half> --profile <p>` forwards this
 # automatically; set it by hand only for a direct cmake invocation.
-set(AXON_TARGET_PROFILE "" CACHE STRING "Target devkit profile (via-devkit | nerv512u-devkit)")
-set(AXON_KNOWN_PROFILES via-devkit nerv512u-devkit)
+set(AXON_TARGET_PROFILE "" CACHE STRING "Target profile (via | via-devkit | nerv512u-devkit)")
+set(AXON_KNOWN_PROFILES via via-devkit nerv512u-devkit)
 
 if(NOT AXON_TARGET_PROFILE)
   message(FATAL_ERROR

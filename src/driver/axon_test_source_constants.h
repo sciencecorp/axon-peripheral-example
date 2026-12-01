@@ -26,12 +26,14 @@ constexpr uint32_t MAX_GAIN          = 1;
 // AXON_PROFILE_* macro from -DAXON_TARGET_PROFILE=<profile>; there is
 // deliberately no default, so an unparameterised build fails here rather than
 // shipping a plausible-but-wrong rate.
-#if defined(AXON_PROFILE_VIA_DEVKIT)
+#if defined(AXON_PROFILE_VIA)
+constexpr uint32_t CLK_FREQ_HZ = 40'000'000;   // via: scIR clkmc
+#elif defined(AXON_PROFILE_VIA_DEVKIT)
 constexpr uint32_t CLK_FREQ_HZ = 40'000'000;   // via-devkit: scIR clkmc
 #elif defined(AXON_PROFILE_NERV512U_DEVKIT)
 constexpr uint32_t CLK_FREQ_HZ = 80'000'000;   // nerv512u-devkit: nerv_top clkmc
 #else
-#error "No target profile selected. Configure with -DAXON_TARGET_PROFILE=via-devkit or -DAXON_TARGET_PROFILE=nerv512u-devkit."
+#error "No target profile selected. Configure with -DAXON_TARGET_PROFILE=via, via-devkit or -DAXON_TARGET_PROFILE=nerv512u-devkit."
 #endif
 
 }  // namespace axon_test_source
