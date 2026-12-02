@@ -102,6 +102,22 @@ target_compile_options(scifi-axon-test-source PRIVATE -Wall -Wno-psabi)
 
 target_compile_definitions(scifi-axon-test-source PRIVATE ${AXON_PROFILE_DEFINE})
 
+# The driver's channel limit comes from the selected profile's gateware build, so the
+# driver, peripheral.yaml and the bitstream cannot disagree. Configure fails if that
+# gateware is not built yet or is older than its peripheral.yaml.
+set(SCIFI_PERIPHERAL_SDK_CMAKE_DIR "/usr/lib/cmake/scifi-peripheral-sdk"
+  CACHE PATH "Directory holding scifi-peripheral-sdk's ScifiAxonGateware.cmake")
+include("${SCIFI_PERIPHERAL_SDK_CMAKE_DIR}/ScifiAxonGateware.cmake" OPTIONAL
+  RESULT_VARIABLE SCIFI_AXON_GATEWARE_MODULE)
+if(NOT SCIFI_AXON_GATEWARE_MODULE)
+  message(FATAL_ERROR
+    "ScifiAxonGateware.cmake not found in ${SCIFI_PERIPHERAL_SDK_CMAKE_DIR}: it ships with "
+    "scifi-peripheral-sdk 0.4.0 or later (set SCIFI_PERIPHERAL_SDK_CMAKE_DIR for a local SDK).")
+endif()
+scifi_axon_gateware_limits(scifi-axon-test-source
+  PROJECT "${CMAKE_CURRENT_SOURCE_DIR}/src/gateware/${AXON_TARGET_PROFILE}"
+  PROFILE "${AXON_TARGET_PROFILE}")
+
 target_link_libraries(scifi-axon-test-source
   PUBLIC
     cppzmq
