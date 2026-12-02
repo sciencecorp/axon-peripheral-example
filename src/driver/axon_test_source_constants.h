@@ -10,8 +10,13 @@ constexpr uint32_t START_STREAM = 0x0054;  // host->fpga
 constexpr uint32_t STOP_STREAM  = 0x0055;  // host->fpga
 constexpr uint32_t DATA_FRAME   = 0x0056;  // fpga->host: one frame of samples
 
-// Limits advertised to the SDK via SCIFI_RECORD_PLUGIN_LIMITS.
-constexpr uint32_t MAX_CHANNEL_COUNT = 256;
+// Limits advertised to the SDK via SCIFI_RECORD_PLUGIN_LIMITS. The channel limit
+// is the payload size the gateware was built with (one sample word per channel);
+// CMake defines it from the gateware's build summary via scifi_axon_gateware_limits.
+#ifndef AXON_AXON_TEST_SOURCE_MAX_TX_PAYLOAD_WORDS
+#error "Build the gateware first; CMake defines AXON_AXON_TEST_SOURCE_MAX_TX_PAYLOAD_WORDS from it."
+#endif
+constexpr uint32_t MAX_CHANNEL_COUNT = AXON_AXON_TEST_SOURCE_MAX_TX_PAYLOAD_WORDS;
 constexpr uint32_t MAX_SAMPLE_RATE   = 1'000'000;  // Hz
 constexpr uint32_t MAX_BIT_WIDTH     = 16;
 constexpr uint32_t MAX_GAIN          = 1;

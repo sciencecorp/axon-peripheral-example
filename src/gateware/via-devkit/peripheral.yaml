@@ -10,6 +10,9 @@ peripherals:
   type: record
   fpga:
     module: axon_test_source_peripheral_top
+    # The generated top passes MAX_TX_PAYLOAD_WORDS (max_packet_words minus
+    # framing) so the RTL's channel limit comes from this file.
+    max_payload_parameter: true
     sources:
     # Shared by every target profile — one copy of the peripheral RTL
     # lives at src/gateware/, each profile project references it by ../.

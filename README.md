@@ -24,6 +24,10 @@ Lattice Radiant, so you need `LM_LICENSE_FILE` set; the driver half doesn't.
 Both halves are optional. Use `driver` or `gateware` in place of `both` to
 build just one. The driver takes its channel limit from the gateware's build
 summary, so build the gateware for that profile before building the driver.
+`scifi_axon_gateware_limits` (from scifi-peripheral-sdk 0.4.0) reads that
+summary and fails the configure step if the gateware is missing or older than
+its `peripheral.yaml`. The RTL gets the same limit as `MAX_TX_PAYLOAD_WORDS`
+because each profile sets `fpga.max_payload_parameter: true`.
 
 ## Target profiles
 

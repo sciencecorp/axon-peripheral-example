@@ -15,7 +15,10 @@
 // `COCOTB_RESOLVE_X=VALUE_ERROR` in the cocotb runner. Do NOT remove the
 // sideband default assignments unless you have a peripheral-specific reason.
 
-module axon_test_source_tb (
+module axon_test_source_tb #(
+  // Small default keeps channel-limit boundary tests fast; tests override it.
+  parameter int unsigned MAX_TX_PAYLOAD_WORDS = 16
+) (
   input  logic clk,
   input  logic rst,
   input  logic [31:0] rx_tdata,
@@ -50,7 +53,9 @@ module axon_test_source_tb (
   assign tx_tlast     = tx_if.tlast;
   assign tx_if.tready = tx_tready;
 
-  axon_test_source_peripheral_top dut (
+  axon_test_source_peripheral_top #(
+    .MAX_TX_PAYLOAD_WORDS(MAX_TX_PAYLOAD_WORDS)
+  ) dut (
     .clk(clk),
     .rst(rst),
     .periph_addr(PERIPH_ADDR),
