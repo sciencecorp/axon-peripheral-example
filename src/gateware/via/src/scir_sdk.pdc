@@ -1,0 +1,41 @@
+# >>> AXON PERIPHERAL SDK FRAMEWORK CONSTRAINTS (generated; do not edit) >>>
+# SDK Via pin constraints.
+#
+# This is the FRAMEWORK region of <project>/src/scir_sdk.pdc: `axon-peripheral-sdk
+# generate` re-emits it on every run. Do not edit here — add your own pin
+# constraints in the user-append region below the framework end marker, which
+# `generate` preserves verbatim.
+
+# >>> board lines: new-sdk-profile --generate rewrites this block >>>
+ldc_set_location -site {G9} [get_ports ext_xo_i]
+ldc_set_location -site {E3} [get_ports en_ldo_o]
+ldc_set_location -site {G8} [get_ports ir_txa_o]
+ldc_set_location -site {A5} [get_ports nrf_sclk_i]
+ldc_set_location -site {F7} [get_ports nrf_csn_i]
+ldc_set_location -site {E2} [get_ports nrf_irq_o]
+ldc_set_location -site {A4} [get_ports nrf_mosi_i]
+ldc_set_location -site {G7} [get_ports nrf_miso_o]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18H SLEWRATE=FAST DRIVE=12} [get_ports ir_txa_o]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18} [get_ports en_ldo_o]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18H TERMINATION=OFF} [get_ports ext_xo_i]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18} [get_ports nrf_irq_o]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18H} [get_ports nrf_miso_o]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18H PULLMODE=NONE} [get_ports nrf_csn_i]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18 PULLMODE=NONE} [get_ports nrf_mosi_i]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18 PULLMODE=NONE} [get_ports nrf_sclk_i]
+ldc_set_sysconfig {CONFIGIO_VOLTAGE_BANK0=1.8 CONFIGIO_VOLTAGE_BANK1=1.8 DONE_PORT=DISABLE INITN_PORT=DISABLE PROGRAMN_PORT=DISABLE}
+ldc_set_sysconfig {MCCLK_FREQ=3.5}
+ldc_set_vcc -bank 0 1.8
+ldc_set_vcc -bank 1 1.8
+ldc_set_vcc -bank 3 1.2
+ldc_set_vcc -bank 5 1.8
+# <<< board lines <<<
+
+ldc_set_attribute {USE_PRIMARY=FALSE} [get_nets nrf_sclk_i_c]
+# <<< AXON PERIPHERAL SDK FRAMEWORK CONSTRAINTS <<<
+
+# ---------------------------------------------------------------------------
+# Add your peripheral pin/timing constraints below. Everything below the
+# framework block above is yours and is preserved across
+# `axon-peripheral-sdk generate`.
+# ---------------------------------------------------------------------------

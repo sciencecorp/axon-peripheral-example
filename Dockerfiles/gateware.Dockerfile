@@ -96,7 +96,7 @@ RUN set -eux; \
 # driver.Dockerfile). When sdk/ has a .deb the apt repo isn't touched, so
 # unpublished or pre-release builds don't require a working repo.
 # Must name a version actually published to axonprobes/stable.
-ARG AXON_SDK_VERSION=1.0.8-1~jammy
+ARG AXON_SDK_VERSION=2.1.0-1~jammy
 COPY keys/axonprobes-repo-science-public.asc /usr/share/keyrings/axonprobes-repo-science-public.asc
 COPY sdk/ /tmp/sdk-staging/
 USER root
