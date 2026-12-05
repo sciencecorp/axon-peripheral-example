@@ -3,15 +3,9 @@ project(scifi-peripheral-example VERSION 0.1.0)
 
 option(BUILD_FOR_ARM64 "Build for ARM64 architecture" OFF)
 
-# Which devkit this driver is built for. The peripheral's sample-rate pacing is
-# expressed in gateware clock ticks, and clkmc differs per profile (via-devkit
-# 40 MHz, nerv512u-devkit 80 MHz), so the driver has to be told which bitstream
-# it will run against. Must name a directory under src/gateware/.
-#
-# `synapsectl peripherals build <half> --profile <p>` forwards this
-# automatically; set it by hand only for a direct cmake invocation.
-set(AXON_TARGET_PROFILE "" CACHE STRING "Target devkit profile (via-devkit | nerv512u-devkit)")
-set(AXON_KNOWN_PROFILES via-devkit nerv512u-devkit)
+# Select the gateware profile whose clock and packet limit this driver uses.
+set(AXON_TARGET_PROFILE "" CACHE STRING "Target profile (via | via-devkit | nerv512u-devkit)")
+set(AXON_KNOWN_PROFILES nerv512u-devkit via via-devkit)
 
 if(NOT AXON_TARGET_PROFILE)
   message(FATAL_ERROR
@@ -101,6 +95,49 @@ target_include_directories(scifi-axon-test-source PRIVATE
 target_compile_options(scifi-axon-test-source PRIVATE -Wall -Wno-psabi)
 
 target_compile_definitions(scifi-axon-test-source PRIVATE ${AXON_PROFILE_DEFINE})
+
+# Gateware is built first. Exactly one image and its sibling summary define
+# the requested payload limit; rounded FIFO allocation is not that limit.
+file(GLOB AXON_IMAGES "${CMAKE_CURRENT_SOURCE_DIR}/src/gateware/${AXON_TARGET_PROFILE}/build/bitstreams/*.bit")
+file(GLOB AXON_SUMMARIES "${CMAKE_CURRENT_SOURCE_DIR}/src/gateware/${AXON_TARGET_PROFILE}/build/bitstreams/*.summary.json")
+list(LENGTH AXON_IMAGES AXON_IMAGE_COUNT)
+list(LENGTH AXON_SUMMARIES AXON_SUMMARY_COUNT)
+if(NOT AXON_IMAGE_COUNT EQUAL 1 OR NOT AXON_SUMMARY_COUNT EQUAL 1)
+  message(FATAL_ERROR "Build gateware first: exactly one image and summary are required")
+endif()
+list(GET AXON_IMAGES 0 AXON_IMAGE)
+list(GET AXON_SUMMARIES 0 AXON_SUMMARY)
+string(REGEX REPLACE "\\.bit$" ".summary.json" AXON_EXPECTED_SUMMARY "${AXON_IMAGE}")
+if(NOT AXON_SUMMARY STREQUAL AXON_EXPECTED_SUMMARY)
+  message(FATAL_ERROR "Gateware summary is not the image sibling")
+endif()
+file(READ "${AXON_SUMMARY}" AXON_SUMMARY_JSON)
+string(JSON AXON_SUMMARY_PROFILE GET "${AXON_SUMMARY_JSON}" target_profile)
+if(NOT AXON_SUMMARY_PROFILE STREQUAL AXON_TARGET_PROFILE)
+  message(FATAL_ERROR "Gateware summary profile does not match the driver")
+endif()
+string(JSON AXON_PERIPHERAL_COUNT LENGTH "${AXON_SUMMARY_JSON}" peripherals)
+set(AXON_MATCH_COUNT 0)
+if(AXON_PERIPHERAL_COUNT GREATER 0)
+  math(EXPR AXON_LAST_PERIPHERAL "${AXON_PERIPHERAL_COUNT} - 1")
+  foreach(AXON_INDEX RANGE 0 ${AXON_LAST_PERIPHERAL})
+    string(JSON AXON_NAME GET "${AXON_SUMMARY_JSON}" peripherals ${AXON_INDEX} name)
+    if(AXON_NAME STREQUAL "axon_test_source")
+      math(EXPR AXON_MATCH_COUNT "${AXON_MATCH_COUNT} + 1")
+      string(JSON AXON_REGISTRATION GET "${AXON_SUMMARY_JSON}" peripherals ${AXON_INDEX} dev_peripheral_id)
+      string(JSON AXON_RECORD_TYPE GET "${AXON_SUMMARY_JSON}" peripherals ${AXON_INDEX} type)
+      string(JSON AXON_MAX_PAYLOAD_WORDS GET "${AXON_SUMMARY_JSON}" peripherals ${AXON_INDEX} max_tx_payload_words)
+      if(NOT AXON_REGISTRATION EQUAL 61441 OR NOT AXON_RECORD_TYPE STREQUAL "record")
+        message(FATAL_ERROR "Gateware summary has the wrong axon_test_source registration")
+      endif()
+    endif()
+  endforeach()
+endif()
+if(NOT AXON_MATCH_COUNT EQUAL 1 OR NOT AXON_MAX_PAYLOAD_WORDS MATCHES "^[1-9][0-9]*$")
+  message(FATAL_ERROR "A unique positive axon_test_source payload limit is required")
+endif()
+target_compile_definitions(scifi-axon-test-source PRIVATE AXON_MAX_PAYLOAD_WORDS=${AXON_MAX_PAYLOAD_WORDS})
+
 
 target_link_libraries(scifi-axon-test-source
   PUBLIC

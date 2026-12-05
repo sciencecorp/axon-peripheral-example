@@ -4,20 +4,21 @@ project:
   name: gateware
   description: ''
 build:
-  radiant_version: '2024.2'
+  radiant_version: '2026.1'
 peripherals:
 - name: axon_test_source
   type: record
   fpga:
     module: axon_test_source_peripheral_top
     sources:
-    # Shared with the other target profile — one copy of the peripheral RTL
+    # Shared by every target profile — one copy of the peripheral RTL
     # lives at src/gateware/, each profile project references it by ../.
     - ../axon_test_source_peripheral.sv
     constraints:
       sdc: []
       pdc: []
     io: []
+    max_packet_words: 2048
   api:
     msg_types:
     # Set stream parameters: payload word0 = channel_count, word1 = sample_period (clk ticks).

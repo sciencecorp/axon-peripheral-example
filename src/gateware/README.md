@@ -9,15 +9,16 @@ verb straight through to `axon-peripheral-sdk` inside the build container. If
 you have the SDK installed locally you can call `axon-peripheral-sdk <verb>`
 directly instead.
 
-## Two target profiles
+## Target profiles
 
-`target_profile` in `peripheral.yaml` takes one value, so each devkit needs its
+`target_profile` in `peripheral.yaml` takes one value, so each board needs its
 own project directory:
 
 | Profile | Board | FPGA | Clock |
 | --- | --- | --- | --- |
+| `via` | Via implant (scIR) | LIFCL-17-8UWG72C | 40 MHz |
 | `via-devkit` | Via devkit | LIFCL-17-9SG72C | 40 MHz |
-| `nerv512u-devkit` | NeRV512U devkit | LIFCL-33U-9CTG104C | 80 MHz |
+| `nerv512u-devkit` | NeRV512U devkit | LIFCL-33U-9CTG104C | 40 MHz |
 
 They can't share a directory because each profile's generated top wrapper,
 Radiant project, and encrypted `transport.enc.v` have the same filenames but
@@ -27,8 +28,8 @@ carries the Nucleus RISC-V/USB 3 SoC.
 The peripheral RTL and its tests don't depend on any of that, so they live once
 at the top of this directory and each project points at them with a `../` path.
 
-You can build and keep both, but only one can be deployed to a device at a
-time; deploying the second replaces the first.
+You can build and keep all of them, but only one can be deployed to a device
+at a time; deploying another replaces it.
 
 ## Layout
 
@@ -38,6 +39,7 @@ time; deploying the second replaces the first.
 ├── test/
 │   ├── conftest.py
 │   └── tb/                          # testbench + cocotb tests, shared
+├── via/                             # same layout as via-devkit
 ├── via-devkit/
 │   ├── peripheral.yaml              # peripherals, IO, message types, sources
 │   ├── src/
@@ -45,6 +47,7 @@ time; deploying the second replaces the first.
 │   │   ├── scir_sdk.rdf             # generated Radiant project, checked in
 │   │   ├── scir_sdk.pdc             # pin constraints
 │   │   ├── scir_sdk.sdc             # timing constraints
+│   │   ├── clk_gen.sv, pll_*/       # board clocking, copied once, yours to edit
 │   │   └── {transport,decap,encap}.enc.v
 │   └── build/                       # build outputs, gitignored
 └── nerv512u-devkit/
@@ -53,6 +56,7 @@ time; deploying the second replaces the first.
     │   ├── nerv_top.sv
     │   ├── nerv512u_sdk.rdf
     │   ├── nerv512u_sdk.{pdc,sdc}
+    │   ├── nerv512u_clk_gen.sv, pll_60mhzto160mhz/
     │   └── {transport,decap,encap}.enc.v
     └── build/
 ```
@@ -65,8 +69,8 @@ time; deploying the second replaces the first.
 synapsectl peripherals build gateware . --profile nerv512u-devkit
 ```
 
-It's required, since this repo has two. The same flag also tells the driver
-which board it is compiling for, and the two have to match.
+It's required, since this repo has more than one. The same flag also tells the driver
+which board it is compiling for, and they have to match.
 
 The `gateware` pass-through can't take `--profile`, because everything after
 `gateware` goes to the SDK unchanged. Set the environment variable instead:
@@ -95,10 +99,10 @@ in the `0xF001..0xFFFE` window. It also creates any missing per-peripheral
 stubs, regenerates the derived files, and validates the result.
 
 IDs are allocated per project, so if you want a peripheral to have the same ID
-on both boards, set it by hand in both `peripheral.yaml` files. The driver
+on every board, set it by hand in each `peripheral.yaml`. The driver
 dispatches on those IDs and there is only one driver.
 
-To add a peripheral to both boards, edit both `peripheral.yaml` files and run
+To add a peripheral to every board, edit each `peripheral.yaml` and run
 `generate` once per project.
 
 If the SDK gains another target profile, scaffold a project for it from the
@@ -109,7 +113,7 @@ synapsectl peripherals gateware new <profile> --target <profile> --peripherals a
 ```
 
 It lands in `src/gateware/<profile>/`. Point its `fpga.sources` and
-`verification.cocotb_tests` at the shared `../` paths, as the existing two do.
+`verification.cocotb_tests` at the shared `../` paths, as the existing ones do.
 
 ### Stub files you can ignore
 
@@ -133,8 +137,8 @@ synapsectl peripherals build gateware . --profile <profile>
 This regenerates the derived files, validates the project, and runs Radiant.
 The bitstream lands in `<profile>/build/`. Radiant needs `LM_LICENSE_FILE` set.
 
-The two profiles produce differently-named packages, so both can sit in `dist/`
-at once.
+The profiles produce differently-named packages, so they can sit in `dist/`
+together.
 
 To regenerate without running Radiant:
 
@@ -154,8 +158,7 @@ Runs the cocotb tests listed under `verification.cocotb_tests`. Equivalent to
 The tests compile the shared peripheral RTL and the SDK's
 `axi4_stream_interface`, never a profile's top wrapper or transport, and every
 assertion counts clock cycles rather than nanoseconds. So the suite is the same
-under either profile, and the 80 MHz `CLK_PERIOD_NS` in the test file doesn't
-need changing for the 40 MHz board.
+under every profile, and `CLK_PERIOD_NS` in the test file is cosmetic.
 
 The testbench drives `rx_axis` / `tx_axis` through `cocotbext.axi`, configured
 to match the SDK frame format:
@@ -174,15 +177,16 @@ Every peripheral module exposes these ports:
 
 | Port | Direction | Width | Notes |
 | --- | --- | --- | --- |
-| `clk` | input | 1 | 40 MHz on via-devkit, 80 MHz on nerv512u-devkit |
+| `clk` | input | 1 | The profile's `clocking.clkmc_hz`; see the table above |
 | `rst` | input | 1 | Synchronous, active high, not `rstn` |
 | `periph_addr` | input | 32 | This peripheral's address |
 | `rx_axis` | `axi4_stream_interface.secondary` | — | Frames in |
 | `tx_axis` | `axi4_stream_interface.main` | — | Frames out |
 
-The contract is the same on both boards, which is what lets one
-`axon_test_source_peripheral.sv` serve both. Only the clock rate differs, so
-RTL that converts between time and cycles should take the rate as a parameter.
+The contract is the same on every board, which is what lets one
+`axon_test_source_peripheral.sv` serve them all. The clock rate is a property of
+the profile, so RTL that converts between time and cycles should take the rate
+as a parameter.
 
 Frame format on `rx_axis` / `tx_axis`:
 
@@ -191,6 +195,12 @@ Frame format on `rx_axis` / `tx_axis`:
 - Beats 1..N are the payload, packed little-endian into 32-bit words. The first
   payload byte is bits [7:0] of beat 1.
 - `tlast` is asserted on the final beat.
+- A frame can be at most `fpga.max_packet_words` 32-bit words on the wire,
+  including seven framing words the SDK adds, so up to `max_packet_words - 7`
+  payload words. Longer frames are dropped whole. Each manifest here requests
+  its profile's largest streamable packet. The build summary's
+  `max_tx_payload_words` is that limit, and the driver's channel limit is taken
+  from it.
 
 Your peripheral sees only the header and payload. The SDK handles the framing
 above and below it.
@@ -204,7 +214,7 @@ into two regions by sentinel markers:
   on every `generate`, so edits there are lost.
 - Everything below the end marker is yours and is preserved.
 
-Pin assignments are per-board, so this is a place where the two projects
+Pin assignments are per-board, so this is a place where the projects
 genuinely differ. A constraint you add to `via-devkit/src/scir_sdk.pdc` has no
 counterpart in the NeRV512U project unless you write one.
 

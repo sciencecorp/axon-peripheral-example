@@ -1,19 +1,5 @@
 # >>> AXON PERIPHERAL SDK FRAMEWORK CONSTRAINTS (generated; do not edit) >>>
-# SDK NeRV512U Devkit physical constraints — minimal.
-#
-# Only the pins the auto-generated `nerv_top.sv` uses:
-#   - clki / clki_en: 60 MHz reference clock + oscillator enable
-#   - usb23_DP / usb23_DM: USB 2 D+/D-
-#   - uart_rx / uart_tx: debug UART
-#
-# The USB 3 SuperSpeed pins (RXM_i/RXP_i, TXM_o/TXP_o, VBUS_i,
-# REFINCLKEXT{P,M}_i, RESEXTUSB2) are placed automatically by the Lattice USB23
-# hard-IP on its dedicated PCS pads — they are top-level ports of nerv_top but
-# take NO ldc_set_location here, mirroring the production nerv512u.pdc.
-#
-# Production-only neural-recording pins (ASIC01 / MUX01 / regulator enables) are
-# intentionally NOT included — the SDK target leaves those FPGA pads free so the
-# user can claim them in the user-append region below.
+# SDK NeRV512U Devkit pin constraints.
 #
 # This is the FRAMEWORK region of <project>/src/nerv512u_sdk.pdc:
 # `axon-peripheral-sdk generate` re-emits it on every run. Do not edit here — add
@@ -27,25 +13,56 @@ ldc_set_vcc -bank 2 1.2
 ldc_set_vcc -bank 3 1.8
 ldc_set_vcc -bank 4 1.2
 
-# 60 MHz reference clock + oscillator enable
 ldc_set_location -site {G7} [get_ports clki]
 ldc_set_port -iobuf {IO_TYPE=LVCMOS18H} [get_ports clki]
 ldc_set_location -site {G6} [get_ports clki_en]
 ldc_set_port -iobuf {IO_TYPE=LVCMOS18H} [get_ports clki_en]
 
-# USB 2 D+/D-
 ldc_set_port -iobuf {PULLMODE=NONE DRIVE=16} [get_ports usb23_DP]
 ldc_set_port -iobuf {PULLMODE=NONE DRIVE=16} [get_ports usb23_DM]
 
-# Debug UART + board power-sequencing VBUS trigger
 ldc_set_location -site {E6} [get_ports uart_rx]
 ldc_set_port -iobuf {IO_TYPE=LVCMOS18H} [get_ports uart_rx]
 ldc_set_location -site {F7} [get_ports uart_tx]
 ldc_set_port -iobuf {IO_TYPE=LVCMOS18H} [get_ports uart_tx]
-# vbus_trig: asserted after the ~5 s power-seq delay so the host sees VBUS and
-# enumerates (see nerv_top). Site H6, matching production nerv512u.pdc.
 ldc_set_location -site {H6} [get_ports vbus_trig]
 ldc_set_port -iobuf {IO_TYPE=LVCMOS18H} [get_ports vbus_trig]
+
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18 PULLMODE=NONE} [get_ports {gpio_trigger_data_i[0]}]
+ldc_set_location -site {A3} [get_ports {gpio_trigger_data_i[0]}]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18H PULLMODE=DOWN} [get_ports {gpio_trigger_data_i[1]}]
+ldc_set_location -site {N7} [get_ports {gpio_trigger_data_i[1]}]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18H PULLMODE=DOWN} [get_ports {gpio_trigger_data_i[2]}]
+ldc_set_location -site {M7} [get_ports {gpio_trigger_data_i[2]}]
+
+ldc_set_location -site {B4} [get_ports spiflash_controller_sclk_o]
+ldc_set_location -site {B3} [get_ports spiflash_controller_csn_o]
+ldc_set_location -site {D4} [get_ports spiflash_controller_mosi_o]
+ldc_set_location -site {D3} [get_ports spiflash_controller_miso_i]
+ldc_set_location -site {E4} [get_ports spiflash_controller_wpj_o]
+ldc_set_location -site {E3} [get_ports spiflash_controller_hold_o]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18} [get_ports spiflash_controller_miso_i]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18 SLEWRATE=FAST} [get_ports spiflash_controller_csn_o]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18} [get_ports spiflash_controller_mosi_o]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18 DRIVE=2 SLEWRATE=SLOW} [get_ports spiflash_controller_sclk_o]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18} [get_ports spiflash_controller_wpj_o]
+ldc_set_port -iobuf {IO_TYPE=LVCMOS18} [get_ports spiflash_controller_hold_o]
+
+create_generated_clock -name {spiflash_pclk} -divide_by 4 \
+    -source [get_pins {u_clk_gen/g_pll160.pll_60to160mhz_inst0/lscc_pll_inst/gen_no_refclk_mon.u_PLL.PLL_inst/CLKOS}] \
+    [get_pins {u_transport/u_nucleus_soc_extended/spiflash_pclk_q_reg.ff_inst/Q}]
+set_false_path -from [get_clocks clksoc] -to [get_clocks spiflash_pclk] \
+    -through [get_pins {u_transport/u_nucleus_soc_extended/u_nucleus_soc/ahbl2apb_3_inst/lscc_ahbl2apb_inst/*}]
+set_false_path -from [get_clocks clksoc] \
+    -to [get_pins {u_transport/u_nucleus_soc_extended/u_spiflash_reset_sync/*/LSR}]
+set_output_delay -clock [get_clocks spiflash_pclk] -min -6.5 [get_ports spiflash_controller_sclk_o]
+set_output_delay -clock [get_clocks spiflash_pclk] -max 9.5 [get_ports spiflash_controller_sclk_o]
+set_output_delay -clock [get_clocks spiflash_pclk] -max 16.0 [get_ports spiflash_controller_csn_o]
+set_output_delay -clock [get_clocks spiflash_pclk] -min 30.5 [get_ports spiflash_controller_csn_o]
+set_output_delay -clock [get_clocks spiflash_pclk] -max 20.5 [get_ports spiflash_controller_mosi_o]
+set_output_delay -clock [get_clocks spiflash_pclk] -min 7.5 [get_ports spiflash_controller_mosi_o]
+set_input_delay -clock [get_clocks spiflash_pclk] -max 23.5 [get_ports spiflash_controller_miso_i]
+set_input_delay -clock [get_clocks spiflash_pclk] -min 8.0 [get_ports spiflash_controller_miso_i]
 # <<< AXON PERIPHERAL SDK FRAMEWORK CONSTRAINTS <<<
 
 # ---------------------------------------------------------------------------
