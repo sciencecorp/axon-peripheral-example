@@ -37,7 +37,9 @@
 //                 +-------------------------------------+
 //
 // Command frames (host -> peripheral, on rx_axis):
-//   CONFIGURE    (0x0052): word0 = channel_count, word1 = sample_period (clks)
+//   CONFIGURE    (0x0052): word0 = channel_count, word1 = sample_period (clks).
+//                          channel_count must be 1..MAX_TX_PAYLOAD_WORDS; any other
+//                          value leaves the previous configuration unchanged.
 //   START_STREAM (0x0054): no payload — begin streaming
 //   STOP_STREAM  (0x0055): no payload — stop streaming
 //
@@ -45,7 +47,14 @@
 //   DATA_FRAME   (0x0056): channel_count payload words. Each word's low 16 bits
 //                          are the signed 16-bit sample for that channel.
 
-module axon_test_source_peripheral_top (
+`default_nettype none
+
+module axon_test_source_peripheral_top #(
+    // Payload words in one DATA_FRAME (max_packet_words minus framing). The SDK's
+    // generated top passes it from peripheral.yaml (fpga.max_payload_parameter: true);
+    // the 0 default makes a top that does not pass it fail elaboration.
+    parameter int unsigned MAX_TX_PAYLOAD_WORDS = 0
+) (
     input  logic                    clk,
     input  logic                    rst,
     input  logic             [31:0] periph_addr,
@@ -68,6 +77,12 @@ module axon_test_source_peripheral_top (
     localparam logic [15:0] LFSR_SEED  = 16'hACE1;
     localparam logic [31:0] NOISE_SEED = 32'hCAFEF00D;
 
+    // The frame header's length field holds the payload in bytes in 16 bits.
+    initial begin : check_max_tx_payload_words
+        if (MAX_TX_PAYLOAD_WORDS < 1 || MAX_TX_PAYLOAD_WORDS > 16383)
+            $fatal(1, "MAX_TX_PAYLOAD_WORDS must be in [1, 16383]; got %0d", MAX_TX_PAYLOAD_WORDS);
+    end
+
     // ---- Configuration registers (written by CONFIGURE) ---------------------
     logic [15:0] channel_count;
     logic [31:0] sample_period;
@@ -88,6 +103,8 @@ module axon_test_source_peripheral_top (
     rx_state_t rx_state;
 
     wire rx_beat = rx_axis.tvalid & rx_axis.tready;
+    wire count_in_range = (rx_axis.tdata != 32'd0) &&
+                          (rx_axis.tdata <= 32'(MAX_TX_PAYLOAD_WORDS));
 
     always_ff @(posedge clk) begin
         if (rst) begin
@@ -119,8 +136,13 @@ module axon_test_source_peripheral_top (
                 end
                 RX_CFG_COUNT: begin
                     if (rx_beat) begin
-                        channel_count <= rx_axis.tdata[15:0];
-                        rx_state      <= rx_axis.tlast ? RX_HEADER : RX_CFG_PERIOD;
+                        if (count_in_range) begin
+                            channel_count <= rx_axis.tdata[15:0];
+                            rx_state      <= rx_axis.tlast ? RX_HEADER : RX_CFG_PERIOD;
+                        end else begin
+                            // Reject the whole command, so its period is not applied either.
+                            rx_state <= rx_axis.tlast ? RX_HEADER : RX_DRAIN;
+                        end
                     end
                 end
                 RX_CFG_PERIOD: begin
@@ -370,3 +392,5 @@ module axon_test_source_peripheral_top (
     // verilator lint_on UNUSED
 
 endmodule
+
+`default_nettype wire

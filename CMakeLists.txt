@@ -4,14 +4,14 @@ project(scifi-peripheral-example VERSION 0.1.0)
 option(BUILD_FOR_ARM64 "Build for ARM64 architecture" OFF)
 
 # Which devkit this driver is built for. The peripheral's sample-rate pacing is
-# expressed in gateware clock ticks, and clkmc differs per profile (via-devkit
+# expressed in gateware clock ticks, and clkmc differs per profile (via and via-devkit
 # 40 MHz, nerv512u-devkit 80 MHz), so the driver has to be told which bitstream
 # it will run against. Must name a directory under src/gateware/.
 #
 # `synapsectl peripherals build <half> --profile <p>` forwards this
 # automatically; set it by hand only for a direct cmake invocation.
-set(AXON_TARGET_PROFILE "" CACHE STRING "Target devkit profile (via-devkit | nerv512u-devkit)")
-set(AXON_KNOWN_PROFILES via-devkit nerv512u-devkit)
+set(AXON_TARGET_PROFILE "" CACHE STRING "Target profile (via | via-devkit | nerv512u-devkit)")
+set(AXON_KNOWN_PROFILES via via-devkit nerv512u-devkit)
 
 if(NOT AXON_TARGET_PROFILE)
   message(FATAL_ERROR
@@ -101,6 +101,22 @@ target_include_directories(scifi-axon-test-source PRIVATE
 target_compile_options(scifi-axon-test-source PRIVATE -Wall -Wno-psabi)
 
 target_compile_definitions(scifi-axon-test-source PRIVATE ${AXON_PROFILE_DEFINE})
+
+# The driver's channel limit comes from the selected profile's gateware build, so the
+# driver, peripheral.yaml and the bitstream cannot disagree. Configure fails if that
+# gateware is not built yet or is older than its peripheral.yaml.
+set(SCIFI_PERIPHERAL_SDK_CMAKE_DIR "/usr/lib/cmake/scifi-peripheral-sdk"
+  CACHE PATH "Directory holding scifi-peripheral-sdk's ScifiAxonGateware.cmake")
+include("${SCIFI_PERIPHERAL_SDK_CMAKE_DIR}/ScifiAxonGateware.cmake" OPTIONAL
+  RESULT_VARIABLE SCIFI_AXON_GATEWARE_MODULE)
+if(NOT SCIFI_AXON_GATEWARE_MODULE)
+  message(FATAL_ERROR
+    "ScifiAxonGateware.cmake not found in ${SCIFI_PERIPHERAL_SDK_CMAKE_DIR}: it ships with "
+    "scifi-peripheral-sdk 0.4.0 or later (set SCIFI_PERIPHERAL_SDK_CMAKE_DIR for a local SDK).")
+endif()
+scifi_axon_gateware_limits(scifi-axon-test-source
+  PROJECT "${CMAKE_CURRENT_SOURCE_DIR}/src/gateware/${AXON_TARGET_PROFILE}"
+  PROFILE "${AXON_TARGET_PROFILE}")
 
 target_link_libraries(scifi-axon-test-source
   PUBLIC
