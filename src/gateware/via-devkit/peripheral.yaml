@@ -21,6 +21,7 @@ peripherals:
       sdc: []
       pdc: []
     io: []
+    max_packet_words: 1024
   api:
     msg_types:
     # Set stream parameters: payload word0 = channel_count, word1 = sample_period (clk ticks).
