@@ -1,4 +1,4 @@
-// AUTO-GENERATED — checksum: 3f0089ba9b5897cdca65bafe26608202bdb6d81dd6c0b571c71cb378c1274621
+// AUTO-GENERATED — checksum: b148780d9b465fa03a910911e0f7547b0faadea476b6aebda2f5158109521d5d
 /*
  * Science Corporation — Axon Peripheral SDK
  * via_top.sv — Generated from peripheral.yaml by axon-peripheral-sdk codegen.
@@ -9,15 +9,15 @@
  * If you want a fresh re-emit (discarding your hand-edits), pass
  * `--force` to acknowledge the loss.
  *
- * The body below mirrors the board reference top-level external pin list (clock + IR TX +
- * nRF SPI bridge + LDO enable) and wires 1 user peripheral into the
- * SDK transport bundle. Production-only peripherals are intentionally absent —
- * the SDK target leaves those pins free for the user's
- * `peripheral.yaml fpga.io[]` claims.
+ * The body wires the board pins and 1 user peripheral into the SDK
+ * transport. Other FPGA pins are free for `peripheral.yaml fpga.io[]` claims.
  */
 
 `resetall `timescale 1ns / 1ps `default_nettype none
-module via_top (
+module via_top #(
+    parameter int unsigned ENCAP_FIFO_DEPTH_axon_test_source = 1024,
+    parameter int unsigned DECAP_FIFO_DEPTH_axon_test_source = 128
+) (
     input  wire        ext_xo_i,            // 48 MHz input clock
 
     output logic       ir_txa_o,
@@ -44,13 +44,19 @@ module via_top (
     localparam unsigned DEST_WIDTH      = 1;
     localparam unsigned USER_ENABLE     = 1;
     localparam unsigned USER_WIDTH      = 1;
+    // Advertised packet ceiling and endpoint FIFO bound (the profile's).
+    localparam int unsigned MAX_PACKET_WORDS = 2048;
+    // Transport TX frame FIFO depth in words: build.transport_max_packet_words,
+    // else above two of the largest packets on a link profile, else two
+    // ceiling-size packets. Buffering headroom only, never a larger packet.
+    localparam int unsigned TX_BUFFER_WORDS = 4096;
 
     // localparam GIT_HASH; generated into this project's src/ at build time and
     // forwarded to the transport so READ_DEVICE_INFO reports the user repo's HEAD.
     `include "git_hash.sv"
 
     // User peripheral IDs (pinned in peripheral.yaml, must lie in 0xF001..0xFFFE)
-    localparam unsigned USER_AXON_TEST_SOURCE_ID = 16'hF001;
+    localparam unsigned USER_axon_test_source_ID = 16'hF001;
 
     // ------------------------------------------------------------------------
     // Clocks, reset, PLL — board clocks, reset, PLL.
@@ -65,9 +71,7 @@ module via_top (
     logic [4:0] reset_count;
     logic [1:0] rst_sync;
 
-    // via_top only uses clkmc (SoC/peripherals) and clksdr (serdes TX). clk_gen's
-    // clk0 (PLL CLKOP) / clk1 (edge clock) are internal to the clock tree and
-    // left unconnected here.
+    // clkmc clocks the user peripherals; clksdr clocks the transport link.
     clk_gen #(.PLL_CLK_FREQ(CLK0_FREQ)) u_clk_gen (
         .clki  (ext_xo_i),
         .lock  (pll_locked),
@@ -91,6 +95,18 @@ module via_top (
     // ------------------------------------------------------------------------
     // User peripheral — axon_test_source (module=axon_test_source_peripheral_top, id=16'hF001)
     // ------------------------------------------------------------------------
+    initial begin : check_fifo_depth_axon_test_source
+        if ((ENCAP_FIFO_DEPTH_axon_test_source < 8) ||
+            (ENCAP_FIFO_DEPTH_axon_test_source > MAX_PACKET_WORDS) ||
+            ((ENCAP_FIFO_DEPTH_axon_test_source & (ENCAP_FIFO_DEPTH_axon_test_source - 1)) != 0)) begin
+            $fatal(1, "ENCAP_FIFO_DEPTH_axon_test_source must be a power of two in [8, %0d]", MAX_PACKET_WORDS);
+        end
+        if ((DECAP_FIFO_DEPTH_axon_test_source < 16) ||
+            (DECAP_FIFO_DEPTH_axon_test_source > MAX_PACKET_WORDS) ||
+            ((DECAP_FIFO_DEPTH_axon_test_source & (DECAP_FIFO_DEPTH_axon_test_source - 1)) != 0)) begin
+            $fatal(1, "DECAP_FIFO_DEPTH_axon_test_source must be a power of two in [16, %0d]", MAX_PACKET_WORDS);
+        end
+    end
 
     // Transport-side interfaces — wider tdest/tid carry the axis_switch
     // routing index across the SDK transport bundle.
@@ -124,14 +140,19 @@ module via_top (
         .USER_WIDTH(USER_WIDTH)
     ) axon_test_source_sink_axis_if ();
 
-    decap u_decap_axon_test_source (
+    decap #(
+        .DEPTH(DECAP_FIFO_DEPTH_axon_test_source)
+    ) u_decap_axon_test_source (
         .clk         (clkmc),
         .rstn        (~rst_sync[1]),
         .sink_axis_if(axon_test_source_transport_m_if),
         .src_axis_if (axon_test_source_sink_axis_if)
     );
 
-    encap u_encap_axon_test_source (
+    // Encap commits only complete wire frames; oversize frames are dropped whole.
+    encap #(
+        .DEPTH(ENCAP_FIFO_DEPTH_axon_test_source)
+    ) u_encap_axon_test_source (
         .clk         (clkmc),
         .rstn        (~rst_sync[1]),
         // Source address = controller base | this peripheral's 1-based
@@ -144,18 +165,21 @@ module via_top (
         .src_axis_if (axon_test_source_transport_s_if)
     );
 
-    axon_test_source_peripheral_top u_user_axon_test_source (
+    axon_test_source_peripheral_top #(
+        .MAX_TX_PAYLOAD_WORDS(1017)
+    ) u_user_axon_test_source (
         .clk         (clkmc),
         .rst         (rst_sync[1]),
         // This peripheral's own address (matches the encap source stamp above).
         .periph_addr (central_address | 32'd1),
         .rx_axis     (axon_test_source_sink_axis_if),
-        .tx_axis     (axon_test_source_src_axis_if)    );
+        .tx_axis     (axon_test_source_src_axis_if)
+    );
 
     // ------------------------------------------------------------------------
-    // Transport — the SDK-shipped bundle that handles framing, the AXI-Stream
-    // switch, the IR TX path, and the nRF SPI bridge. Switch ports get the
-    // user peripherals in the order they appear in peripheral.yaml.
+    // Transport — the SDK-shipped bundle: the board link and the AXI-Stream
+    // switch. Switch ports get the user peripherals in the order they appear
+    // in peripheral.yaml.
     // ------------------------------------------------------------------------
     logic serial_data_out;
     logic [31:0] debug_data_serdes_tx;
@@ -164,6 +188,8 @@ module via_top (
     logic [31:0] debug_data_mc;
 
     transport #(
+        .MAX_PACKET_WORDS(MAX_PACKET_WORDS),
+        .TX_BUFFER_WORDS (TX_BUFFER_WORDS),
         .IS_SUB_AXON  (1),
         .S_COUNT      (S_COUNT),
         .M_COUNT      (M_COUNT),
@@ -202,7 +228,7 @@ module via_top (
         .m_axis_tdest ({ axon_test_source_transport_m_if.tdest }),
         .m_axis_tuser ({ axon_test_source_transport_m_if.tuser }),
 
-        .peripheral_ids({ USER_AXON_TEST_SOURCE_ID }),
+        .peripheral_ids({ USER_axon_test_source_ID }),
         .central_address(central_address),
 
         .debug_data_serdes_tx_o      (debug_data_serdes_tx),

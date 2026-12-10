@@ -1,4 +1,4 @@
-// AUTO-GENERATED — checksum: fd4e0cb6547b6d470995c59ac7e702e08fc574e621b2be5fcfe55cc645828ffc
+// AUTO-GENERATED — checksum: 67c574aac94fa0f5fe12321abec8bd443a4a06d3617b4e2aecab9c73071643a9
 /*
  * Science Corporation — Axon Peripheral SDK
  * nerv_top.sv — Generated from peripheral.yaml by axon-peripheral-sdk codegen.
@@ -9,16 +9,16 @@
  * If you want a fresh re-emit (discarding your hand-edits), pass
  * `--force` to acknowledge the loss.
  *
- * The body below mirrors the NeRV512U devkit external pin list (60 MHz clock +
- * USB 3 + UART debug) and wires 1 user peripheral into the SDK
- * transport bundle. The transport wraps the Nucleus RISC-V/USB3 SoC and the
- * Axon MainController; the neural-recording peripherals from the production
- * NeRV512U (ASIC01 / MUX01) are intentionally absent — the SDK target leaves
- * those pins free for the user's `peripheral.yaml fpga.io[]` claims.
+ * The body wires the board pins (60 MHz clock, USB 3, debug UART) and
+ * 1 user peripheral into the SDK transport. Other FPGA pins are free
+ * for `peripheral.yaml fpga.io[]` claims.
  */
 
 `resetall `timescale 1ns / 1ps `default_nettype none
-module nerv_top (
+module nerv_top #(
+    parameter int unsigned ENCAP_FIFO_DEPTH_axon_test_source = 2048,
+    parameter int unsigned DECAP_FIFO_DEPTH_axon_test_source = 128
+) (
     input  wire        clki,        // 60 MHz input clock
     output logic       clki_en,     // oscillator enable
 
@@ -37,9 +37,20 @@ module nerv_top (
     // UART debug + board power-sequencing trigger
     input  wire        uart_rx,
     output logic       uart_tx,
+    input  wire        spiflash_controller_miso_i,
+    output logic       spiflash_controller_csn_o,
+    output logic       spiflash_controller_sclk_o,
+    output logic       spiflash_controller_mosi_o,
+    output logic       spiflash_controller_wpj_o,
+    output logic       spiflash_controller_hold_o,
+
+    input  wire  [2:0] gpio_trigger_data_i,
     output logic       vbus_trig);
 
     assign clki_en = 1'b1;
+
+    // Keep the SPI flash out of hold.
+    assign spiflash_controller_hold_o = 1'b1;
 
     // ------------------------------------------------------------------------
     // Configuration constants — N user peripherals, zero built-ins. The
@@ -55,18 +66,23 @@ module nerv_top (
     localparam unsigned DEST_WIDTH  = 1;
     localparam unsigned USER_ENABLE = 1;
     localparam unsigned USER_WIDTH  = 1;
+    // Advertised packet ceiling and endpoint FIFO bound (the profile's).
+    localparam int unsigned MAX_PACKET_WORDS = 2048;
+    // Transport TX frame FIFO depth in words: build.transport_max_packet_words,
+    // else above two of the largest packets on a link profile, else two
+    // ceiling-size packets. Buffering headroom only, never a larger packet.
+    localparam int unsigned TX_BUFFER_WORDS = 4096;
 
     // localparam GIT_HASH; generated into this project's src/ at build time and
     // forwarded to the transport so READ_DEVICE_INFO reports the user repo's HEAD.
     `include "git_hash.sv"
 
     // User peripheral IDs (pinned in peripheral.yaml, must lie in 0xF001..0xFFFE)
-    localparam unsigned USER_AXON_TEST_SOURCE_ID = 16'hF001;
+    localparam unsigned USER_axon_test_source_ID = 16'hF001;
 
     // ------------------------------------------------------------------------
-    // Clocks, reset, PLL — the devkit clk_gen emits clkmc (40 MHz, SoC +
-    // peripherals + MainController), clkusb (60 MHz USB), and clksoc (SoC). No
-    // 160 MHz deser/ASIC01 clock — the devkit has no on-chip neural peripheral.
+    // Clocks, reset, PLL — clk_gen emits clkmc (40 MHz, user peripherals),
+    // clkusb (60 MHz USB) and clksoc (SoC).
     // ------------------------------------------------------------------------
     localparam unsigned PLL_CLK_FREQ = 160_000_000;  // clk_gen PLL config
 
@@ -94,44 +110,52 @@ module nerv_top (
     always_ff @(posedge clksoc) rst_sync_soc <= {rst_sync_soc[0], rst};
 
     // ------------------------------------------------------------------------
-    // Board power sequencing — VBUS trigger (mirrors NeRV512U_wrapper.sv).
-    // Hold vbus_trig / uart_tx low, then assert them after a ~5 s delay
-    // (done_counter > 8 periods of the 500 ms timer) so the SoC + USB are fully
-    // up before the host sees VBUS and enumerates. WITHOUT this the FPGA
-    // configures fine but the device never enumerates as a USB device.
+    // VBUS trigger and debug UART. The board is bus-powered, so vbus_trig is
+    // asserted at once. uart_tx carries the SoC debug UART.
     // ------------------------------------------------------------------------
-    localparam unsigned CLK_FREQ = PLL_CLK_FREQ / 4;  // 160 MHz / 4 = 40 MHz (matches wrapper's timer base)
+    logic soc_uart_tx;
 
-    logic soc_uart_tx;  // SoC debug UART — kept off the uart_tx pin (that pin is the power-seq trigger, per production)
-    logic done1000ms;
-    timer #(
-        .CLK_FREQ             (CLK_FREQ),
-        .DURATION_MILLISECONDS(500)
-    ) timer_inst_1000ms (
-        .clk (clkmc),
-        .rstn(1'b1),
-        .en  (pll_locked),
-        .done(done1000ms)
-    );
+    assign vbus_trig = 1'b1;
+    assign uart_tx   = soc_uart_tx;
 
-    logic [4:0] done_counter = 0;
-    always @(posedge clkmc) begin
-        if (done1000ms) begin
-            if (done_counter > 8) begin
-                uart_tx   <= 1;
-                vbus_trig <= 1;
-            end else begin
-                uart_tx   <= 0;
-                vbus_trig <= 0;
-                done_counter = done_counter + 1;
-            end
+    // Trigger port count and inversion are profile data; the pads are fixed
+    // framework lines in the seed PDC.
+    localparam unsigned GPIO_WIDTH = 3;
+    logic [GPIO_WIDTH-1:0] gpio_trigger_meta, gpio_trigger_sync;
+    logic [31:0] gpio_trigger_data;
+    // Undo each board-inverted pad (invert_mask).
+    wire [GPIO_WIDTH-1:0] gpio_trigger_board = {gpio_trigger_data_i[2], gpio_trigger_data_i[1], ~gpio_trigger_data_i[0]};
+    always_ff @(posedge clkmc) begin
+        if (rst_sync[1]) begin
+            gpio_trigger_meta <= '0;
+            gpio_trigger_sync <= '0;
+        end else begin
+            gpio_trigger_meta <= gpio_trigger_board;
+            gpio_trigger_sync <= gpio_trigger_meta;
         end
     end
+    assign gpio_trigger_data = {29'h00000000, gpio_trigger_sync};
+
+    // verilator lint_off UNUSED
+    wire _unused_gpio_trigger = &{1'b0, gpio_trigger_data};
+    // verilator lint_on UNUSED
 
     logic [31:0] central_address;
     // ------------------------------------------------------------------------
     // User peripheral — axon_test_source (module=axon_test_source_peripheral_top, id=16'hF001)
     // ------------------------------------------------------------------------
+    initial begin : check_fifo_depth_axon_test_source
+        if ((ENCAP_FIFO_DEPTH_axon_test_source < 8) ||
+            (ENCAP_FIFO_DEPTH_axon_test_source > MAX_PACKET_WORDS) ||
+            ((ENCAP_FIFO_DEPTH_axon_test_source & (ENCAP_FIFO_DEPTH_axon_test_source - 1)) != 0)) begin
+            $fatal(1, "ENCAP_FIFO_DEPTH_axon_test_source must be a power of two in [8, %0d]", MAX_PACKET_WORDS);
+        end
+        if ((DECAP_FIFO_DEPTH_axon_test_source < 16) ||
+            (DECAP_FIFO_DEPTH_axon_test_source > MAX_PACKET_WORDS) ||
+            ((DECAP_FIFO_DEPTH_axon_test_source & (DECAP_FIFO_DEPTH_axon_test_source - 1)) != 0)) begin
+            $fatal(1, "DECAP_FIFO_DEPTH_axon_test_source must be a power of two in [16, %0d]", MAX_PACKET_WORDS);
+        end
+    end
 
     // Transport-side interfaces — wider tdest/tid carry the axis_switch
     // routing index across the SDK transport bundle.
@@ -165,14 +189,19 @@ module nerv_top (
         .USER_WIDTH(USER_WIDTH)
     ) axon_test_source_sink_axis_if ();
 
-    decap u_decap_axon_test_source (
+    decap #(
+        .DEPTH(DECAP_FIFO_DEPTH_axon_test_source)
+    ) u_decap_axon_test_source (
         .clk         (clkmc),
         .rstn        (~rst_sync[1]),
         .sink_axis_if(axon_test_source_transport_m_if),
         .src_axis_if (axon_test_source_sink_axis_if)
     );
 
-    encap u_encap_axon_test_source (
+    // Encap commits only complete wire frames; oversize frames are dropped whole.
+    encap #(
+        .DEPTH(ENCAP_FIFO_DEPTH_axon_test_source)
+    ) u_encap_axon_test_source (
         .clk         (clkmc),
         .rstn        (~rst_sync[1]),
         // Source address = controller base | this peripheral's 1-based
@@ -185,24 +214,29 @@ module nerv_top (
         .src_axis_if (axon_test_source_transport_s_if)
     );
 
-    axon_test_source_peripheral_top u_user_axon_test_source (
+    axon_test_source_peripheral_top #(
+        .MAX_TX_PAYLOAD_WORDS(2041)
+    ) u_user_axon_test_source (
         .clk         (clkmc),
         .rst         (rst_sync[1]),
         // This peripheral's own address (matches the encap source stamp above).
         .periph_addr (central_address | 32'd1),
         .rx_axis     (axon_test_source_sink_axis_if),
-        .tx_axis     (axon_test_source_src_axis_if)    );
+        .tx_axis     (axon_test_source_src_axis_if)
+    );
 
     // ------------------------------------------------------------------------
-    // Transport — the SDK-shipped bundle that handles the AXI-Stream switch and
-    // the Nucleus RISC-V/USB3 SoC host bridge. Switch ports get the user
-    // peripherals in the order they appear in peripheral.yaml.
+    // Transport — the SDK-shipped bundle: the USB 3 host link and the
+    // AXI-Stream switch. Switch ports get the user peripherals in the order
+    // they appear in peripheral.yaml.
     // ------------------------------------------------------------------------
     logic [15:0] lram_fifo_status_depth;
     logic [ 7:0] debug_o;
     logic [31:0] debug_data_mc;
 
     transport #(
+        .MAX_PACKET_WORDS(MAX_PACKET_WORDS),
+        .TX_BUFFER_WORDS (TX_BUFFER_WORDS),
         .IS_SUB_AXON  (0),
         .S_COUNT      (S_COUNT),
         .M_COUNT      (M_COUNT),
@@ -251,11 +285,16 @@ module nerv_top (
         .m_axis_tdest ({ axon_test_source_transport_m_if.tdest }),
         .m_axis_tuser ({ axon_test_source_transport_m_if.tuser }),
 
-        .peripheral_ids({ USER_AXON_TEST_SOURCE_ID }),
+        .peripheral_ids({ USER_axon_test_source_ID }),
         .central_address(central_address),
 
         .lram_fifo_status_depth(lram_fifo_status_depth),
-        .debug_data_mc_o       (debug_data_mc)
+        .debug_data_mc_o       (debug_data_mc),
+        .spiflash_miso_i       (spiflash_controller_miso_i),
+        .spiflash_mosi_o       (spiflash_controller_mosi_o),
+        .spiflash_sclk_o       (spiflash_controller_sclk_o),
+        .spiflash_ss_n_o       (spiflash_controller_csn_o),
+        .spiflash_wpj_o        (spiflash_controller_wpj_o)
     );
 
 endmodule

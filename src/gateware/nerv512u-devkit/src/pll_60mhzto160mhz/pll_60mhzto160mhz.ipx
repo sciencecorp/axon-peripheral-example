@@ -1,0 +1,16 @@
+<?xml version="1.0" ?>
+<RadiantModule architecture="je5d00" date="2025 01 07 13:59:59" device="LIFCL-33U" device_int="jd5u27a" family="LIFCL" gen_platform="Radiant" gen_platform_version="2024.1.1.259.1" generator="ipgen" library="module" module="pll" name="pll_60mhzto160mhz" operation="Commercial" package="FCCSP104" package_int="FCCSP104" partnumber="LIFCL-33U-9CTG104C" source_format="Verilog" speed="9_High-Performance_1.0V" speed_int="12" vendor="latticesemi.com" version="1.9.0">
+ <Package>
+  <File modified="2025 01 07 13:59:59" name="rtl/pll_60mhzto160mhz_bb.v" type="black_box_verilog"/>
+  <File modified="2025 01 07 13:59:59" name="pll_60mhzto160mhz.cfg" type="cfg"/>
+  <File modified="2025 01 07 13:59:59" name="misc/pll_60mhzto160mhz_tmpl.v" type="template_verilog"/>
+  <File modified="2025 01 07 13:59:59" name="misc/pll_60mhzto160mhz_tmpl.vhd" type="template_vhdl"/>
+  <File modified="2025 01 07 13:59:59" name="rtl/pll_60mhzto160mhz.v" type="top_level_verilog"/>
+  <File modified="2025 01 07 13:59:59" name="constraints/pll_60mhzto160mhz.ldc" type="timing_constraints"/>
+  <File modified="2025 01 07 13:59:59" name="testbench/dut_params.v" type="dependency_file"/>
+  <File modified="2025 01 07 13:59:59" name="testbench/dut_inst.v" type="dependency_file"/>
+  <File modified="2025 01 07 13:59:59" name="component.xml" type="IP-XACT_component"/>
+  <File modified="2025 01 07 13:59:59" name="design.xml" type="IP-XACT_design"/>
+  <File modified="2024 04 15 21:53:01" name="testbench/tb_top.v" type="testbench_verilog"/>
+ </Package>
+</RadiantModule>

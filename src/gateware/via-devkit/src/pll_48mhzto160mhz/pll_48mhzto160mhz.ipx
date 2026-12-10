@@ -1,0 +1,16 @@
+<?xml version="1.0" ?>
+<RadiantModule architecture="je5d00" date="2025 11 17 16:27:07" device="LIFCL-17" device_int="je5d15" family="LIFCL" gen_platform="Radiant" gen_platform_version="2024.1.1.259.1" generator="ipgen" library="module" module="pll" name="pll_48mhzto160mhz" operation="Commercial" package="WLCSP72" package_int="WLCSP72" partnumber="LIFCL-17-8UWG72C" source_format="Verilog" speed="8_High-Performance_1.0V" speed_int="11" vendor="latticesemi.com" version="1.9.0">
+ <Package>
+  <File modified="2025 11 17 16:27:07" name="rtl/pll_48mhzto160mhz_bb.v" type="black_box_verilog"/>
+  <File modified="2025 11 17 16:27:07" name="pll_48mhzto160mhz.cfg" type="cfg"/>
+  <File modified="2025 11 17 16:27:07" name="misc/pll_48mhzto160mhz_tmpl.v" type="template_verilog"/>
+  <File modified="2025 11 17 16:27:07" name="misc/pll_48mhzto160mhz_tmpl.vhd" type="template_vhdl"/>
+  <File modified="2025 11 17 16:27:07" name="rtl/pll_48mhzto160mhz.v" type="top_level_verilog"/>
+  <File modified="2025 11 17 16:27:07" name="constraints/pll_48mhzto160mhz.ldc" type="timing_constraints"/>
+  <File modified="2025 11 17 16:27:07" name="testbench/dut_params.v" type="dependency_file"/>
+  <File modified="2025 11 17 16:27:07" name="testbench/dut_inst.v" type="dependency_file"/>
+  <File modified="2025 11 17 16:27:07" name="component.xml" type="IP-XACT_component"/>
+  <File modified="2025 11 17 16:27:07" name="design.xml" type="IP-XACT_design"/>
+  <File modified="2024 04 15 21:53:01" name="testbench/tb_top.v" type="testbench_verilog"/>
+ </Package>
+</RadiantModule>
