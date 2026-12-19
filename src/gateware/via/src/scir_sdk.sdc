@@ -19,6 +19,8 @@ set_clock_groups -asynchronous \
     -group [get_clocks clksdr] \
     -group [get_clocks clk_i] \
     -group [get_clocks nrf_sclk]
+
+set_false_path -from [get_ports nrf_irq_o] -to [get_cells {ac_pwm_enable_sync[0]}]
 # <<< AXON PERIPHERAL SDK FRAMEWORK CONSTRAINTS <<<
 
 # ---------------------------------------------------------------------------
